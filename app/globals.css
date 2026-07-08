@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+/*
+ * Brand tokens are defined once in lib/brand.config.ts and injected as
+ * --brand-* custom properties on <html> by app/layout.tsx. Tailwind reads
+ * them here via `@theme inline`, so renaming the company or changing the
+ * palette is a one-file change.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-paper: var(--brand-paper);
+  --color-ink: var(--brand-ink);
+  --color-vermilion: var(--brand-vermilion);
+  --color-buff: var(--brand-buff);
+  --color-graphite: var(--brand-graphite);
+  --color-hairline: var(--brand-hairline);
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+
+  --font-display: var(--font-archivo), "Archivo", sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", monospace;
+
+  /* Fixed scale: 12 / 14 / 16 / 20 / 28 / 40 / 64. Nothing between. */
+  --text-*: initial;
+  --text-12: 0.75rem;
+  --text-12--line-height: 1.5;
+  --text-14: 0.875rem;
+  --text-14--line-height: 1.5;
+  --text-16: 1rem;
+  --text-16--line-height: 1.5;
+  --text-20: 1.25rem;
+  --text-20--line-height: 1.35;
+  --text-28: 1.75rem;
+  --text-28--line-height: 1.2;
+  --text-40: 2.5rem;
+  --text-40--line-height: 1.05;
+  --text-64: 4rem;
+  --text-64--line-height: 1;
+
+  /* Max radius 2px anywhere. */
+  --radius-*: initial;
+  --radius-sm: 2px;
+
+  --shadow-*: initial;
+  --shadow-plate: 4px 4px 0 rgba(20, 20, 18, 0.08);
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: var(--brand-paper);
+  color: var(--brand-ink);
+  font-family: var(--font-archivo), sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Eyebrow: the mono uppercase label register used everywhere. */
+.eyebrow {
+  font-family: var(--font-plex-mono), monospace;
+  font-size: 0.6875rem; /* 11px */
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.eyebrow-12 {
+  font-family: var(--font-plex-mono), monospace;
+  font-size: 0.75rem; /* 12px */
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Visible focus everywhere; vermilion is budgeted, so focus is ink. */
+:focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--brand-ink);
+  color: var(--brand-paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Print: the on-screen certificate preview prints identically. */
+@media print {
+  body {
+    background: #ffffff;
+  }
+  .print-hidden {
+    display: none !important;
+  }
+  .print-certificate {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+}
