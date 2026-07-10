@@ -1,30 +1,71 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cache } from "react";
+import { after } from "next/server";
 import { Seal } from "@/components/Seal";
 import { certificateRows } from "@/components/certificate/Certificate";
-import { BRAND } from "@/lib/brand.config";
-import { idExpectedPattern, isValidIdFormat, normalizeIdInput } from "@/lib/certificate-id";
+import { BRAND, publicDomain } from "@/lib/brand.config";
+import {
+  idExpectedPattern,
+  isValidIdFormat,
+  normalizeIdInput,
+} from "@/lib/certificate-id";
 import type { Work } from "@/lib/db/types";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { artworkUrl } from "@/lib/storage";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureVerifyContext, logVerifyHit } from "@/lib/verify-log";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Verify" };
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
 
-async function logHit(workId: string | null): Promise<void> {
-  try {
-    const headerList = await headers();
-    const referrer = headerList.get("referer");
-    const admin = createAdminClient();
-    // Service-role insert; no cookies, no personal data.
-    await admin.from("verify_hits").insert({ work_id: workId, referrer });
-  } catch {
-    // Verification must render even if analytics fail.
+// cache() dedupes the lookup between generateMetadata and the page render.
+const fetchPublicWork = cache(async (rawId: string): Promise<Work | null> => {
+  const id = normalizeIdInput(decodeURIComponent(rawId));
+  if (!isValidIdFormat(id)) return null;
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("works")
+    .select("*")
+    .eq("id", id)
+    .eq("is_public", true)
+    .maybeSingle();
+  return data as Work | null;
+});
+
+/**
+ * Registered certificates unfurl in DMs and feeds: the data card is the
+ * link preview, so a pasted verify link already looks issued.
+ */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id: rawId } = await params;
+  const work = await fetchPublicWork(rawId);
+  if (!work) {
+    return { title: "Verify", robots: { index: false } };
   }
+  const p = work.payload;
+  const title = `${p.artist} — ${p.title} (${p.year})`;
+  const description = `Registered certificate ${work.id}. ${BRAND.name} certifies facts, never quality — anyone can verify this work.`;
+  const cardUrl = `https://${publicDomain()}/api/asset/${work.id}?format=data`;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: [{ url: cardUrl, width: 1080, height: 1080 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [cardUrl],
+    },
+  };
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -48,16 +89,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default async function VerifyPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function VerifyPage({ params }: PageProps) {
   const { id: rawId } = await params;
   const id = normalizeIdInput(decodeURIComponent(rawId));
 
   if (!isValidIdFormat(id)) {
-    await logHit(null);
+    const ctx = await captureVerifyContext();
+    after(() => logVerifyHit(null, ctx));
     return (
       <Shell>
         <Seal size={96} className="text-graphite" />
@@ -79,14 +117,15 @@ export default async function VerifyPage({
   }
 
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("works")
-    .select("*")
-    .eq("id", id)
-    .eq("is_public", true)
-    .maybeSingle();
-  const work = data as Work | null;
-  await logHit(work ? work.id : null);
+  const [work, hitsRes, ctx] = await Promise.all([
+    fetchPublicWork(rawId),
+    admin
+      .from("verify_hits")
+      .select("id", { count: "exact", head: true })
+      .eq("work_id", id),
+    captureVerifyContext(),
+  ]);
+  after(() => logVerifyHit(work ? work.id : null, ctx));
 
   if (!work) {
     return (
@@ -111,9 +150,14 @@ export default async function VerifyPage({
 
   const imageUrl = artworkUrl(work.image_path);
   const issueYear = work.payload.date_of_issue.slice(0, 4);
+  const checks = hitsRes.count ?? 0;
+  const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
   return (
     <Shell>
+      {supabaseOrigin && imageUrl ? (
+        <link rel="preconnect" href={supabaseOrigin} />
+      ) : null}
       <Seal id={work.id} year={issueYear} size={128} className="text-ink" />
       <p className="mt-10 font-mono text-20 font-bold tracking-[0.08em] text-vermilion uppercase">
         Registered · {formatDate(work.registered_at)}
@@ -140,6 +184,8 @@ export default async function VerifyPage({
             src={imageUrl}
             alt={`${work.payload.title}, ${work.payload.artist}`}
             className="max-h-[420px] max-w-full object-contain"
+            fetchPriority="high"
+            decoding="async"
           />
         </div>
       ) : null}
@@ -171,6 +217,12 @@ export default async function VerifyPage({
         The details above are cryptographically bound to this ID. If any fact
         were altered, the ID would no longer match.
       </p>
+      {checks > 0 ? (
+        <p className="mt-2 font-mono text-12 text-graphite">
+          Checked {formatNumber(checks)} {checks === 1 ? "time" : "times"} since
+          registration.
+        </p>
+      ) : null}
     </Shell>
   );
 }

@@ -7,6 +7,7 @@ import { Tag, workStatusTone } from "@/components/ui/Tag";
 import { requireOwner } from "@/lib/auth";
 import { bioLinkFor, captionFor } from "@/lib/caption";
 import type { Work } from "@/lib/db/types";
+import { formatNumber } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Studio" };
@@ -35,6 +36,13 @@ export default async function StudioWorkPage({
   const work = data as Work | null;
   if (!work) notFound();
 
+  const cutoff7 = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { count: hits7 } = await supabase
+    .from("verify_hits")
+    .select("id", { count: "exact", head: true })
+    .eq("work_id", work.id)
+    .gte("ts", cutoff7);
+
   return (
     <div>
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
@@ -42,11 +50,16 @@ export default async function StudioWorkPage({
           <h1 className="font-mono text-20 font-semibold tracking-wide">
             {work.id}
           </h1>
-          <p className="mt-1 flex items-center gap-3">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <Tag tone={workStatusTone(work.status)}>{work.status}</Tag>
             <span className="font-mono text-12 text-graphite">
               {work.payload.artist} · {work.title}
             </span>
+            {work.is_public ? (
+              <span className="font-mono text-12 text-graphite">
+                · checked {formatNumber(hits7 ?? 0)}× last 7 days
+              </span>
+            ) : null}
           </p>
         </div>
         <Link

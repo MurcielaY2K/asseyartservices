@@ -76,6 +76,16 @@ export async function GET(
     fonts: await ogFonts(),
   });
 
+  // A registered card is content-derived and effectively immutable, so
+  // let the CDN absorb repeat renders (satori is CPU-heavy). Owner-only
+  // previews of unregistered work must never be cached shared.
+  response.headers.set(
+    "Cache-Control",
+    work.is_public
+      ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+      : "private, no-store",
+  );
+
   if (request.nextUrl.searchParams.get("download") === "1") {
     response.headers.set(
       "Content-Disposition",

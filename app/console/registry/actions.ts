@@ -31,18 +31,32 @@ async function resolveArtistId(
   return (data as { id: string }).id;
 }
 
+const IMAGE_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
 async function uploadArtwork(
   workKey: string,
   file: File,
 ): Promise<string | null> {
   if (!file.size) return null;
-  const ext = (file.name.split(".").pop() ?? "img").toLowerCase();
+  // Extension comes from the validated MIME type, never the filename.
+  const ext = IMAGE_TYPES[file.type];
+  if (!ext) {
+    throw new Error("Artwork images must be JPEG, PNG, or WebP.");
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error("Artwork images are limited to 10 MB.");
+  }
   const path = `${workKey}/${Date.now()}.${ext}`;
   const admin = createAdminClient();
   const { error } = await admin.storage
     .from("artworks")
     .upload(path, Buffer.from(await file.arrayBuffer()), {
-      contentType: file.type || "application/octet-stream",
+      contentType: file.type,
       upsert: false,
     });
   if (error) {

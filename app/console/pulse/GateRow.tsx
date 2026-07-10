@@ -19,6 +19,7 @@ export function GateRow({
   label,
   current,
   currentDisplay,
+  delta,
   target,
   status,
 }: {
@@ -26,6 +27,8 @@ export function GateRow({
   label: string;
   current: number;
   currentDisplay: string;
+  /** Preformatted difference vs the prior 90-day window, e.g. "+4". */
+  delta: string;
   target: GateTarget;
   status: GateStatus;
 }) {
@@ -47,6 +50,9 @@ export function GateRow({
         </td>
         <td className="px-3 py-3 font-medium" title={String(current)}>
           {currentDisplay}
+          <span className="ml-2 text-12 font-normal text-graphite">
+            {delta} / 90d
+          </span>
         </td>
         {editing ? (
           <td colSpan={2} className="px-3 py-2">

@@ -17,11 +17,14 @@ export async function createPayment(
   await requireOwner();
   const product = String(formData.get("product") ?? "").trim();
   if (!product) return { error: "Product is required." };
+  if (product.length > 200) {
+    return { error: "Product is limited to 200 characters." };
+  }
 
   const amountRaw = String(formData.get("amount") ?? "").trim();
   const amount = Number(amountRaw);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { error: "Amount must be a positive number." };
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+    return { error: "Amount must be a positive number (up to 10,000,000)." };
   }
   const kind = String(formData.get("kind") ?? "");
   if (!(PAYMENT_KINDS as readonly string[]).includes(kind)) {
@@ -34,11 +37,15 @@ export async function createPayment(
   const artistId = String(formData.get("artist_id") ?? "");
   const workId = String(formData.get("work_id") ?? "");
   const dueAt = String(formData.get("due_at") ?? "");
-  const note = String(formData.get("note") ?? "").trim();
-  const currency =
-    String(formData.get("currency") ?? "USD")
-      .trim()
-      .toUpperCase() || "USD";
+  const note = String(formData.get("note") ?? "")
+    .trim()
+    .slice(0, 500);
+  const currency = String(formData.get("currency") ?? "USD")
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return { error: "Currency must be a three-letter code, e.g. USD." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("payments").insert({

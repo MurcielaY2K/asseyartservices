@@ -38,6 +38,16 @@ export function parseWorkForm(formData: FormData): WorkFormResult {
   }
   if (!artistName) return { ok: false, error: "Artist name is required." };
   if (!title) return { ok: false, error: "Title is required." };
+  for (const [name, value] of [
+    ["Artist", artistName],
+    ["Title", title],
+    ["Medium", medium],
+    ["Edition", edition],
+  ] as const) {
+    if (value.length > 200) {
+      return { ok: false, error: `${name} is limited to 200 characters.` };
+    }
+  }
   const year = Number(yearRaw);
   if (!Number.isInteger(year) || year < 1000 || year > 9999) {
     return { ok: false, error: "Year must be a four-digit year." };

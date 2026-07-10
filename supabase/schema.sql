@@ -75,6 +75,17 @@ create table verify_hits (
   referrer text
 );
 
+-- Indexes for the queries the console runs constantly: Pulse gate windows,
+-- per-artist detail views, and per-work verify counts.
+create index works_artist_id_idx on works (artist_id);
+create index works_issued_at_idx on works (issued_at);
+create index works_registered_at_idx on works (registered_at);
+create index notes_artist_created_idx on notes (artist_id, created_at desc);
+create index payments_artist_id_idx on payments (artist_id);
+create index payments_status_collected_idx on payments (status, collected_at);
+create index verify_hits_work_ts_idx on verify_hits (work_id, ts desc);
+create index verify_hits_ts_idx on verify_hits (ts);
+
 -- ---------------------------------------------------------------------------
 -- Row Level Security. One operator, one public read path, nothing else.
 -- The console signs in as the owner (authenticated role); the middleware and
@@ -126,8 +137,12 @@ create policy "owner reads verify_hits" on verify_hits
 -- writes go through the console's server actions via service role).
 -- ---------------------------------------------------------------------------
 
-insert into storage.buckets (id, name, public)
-values ('artworks', 'artworks', true)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'artworks', 'artworks', true,
+  10485760, -- 10 MB, matched by the server action's own check
+  array['image/jpeg','image/png','image/webp']
+)
 on conflict (id) do nothing;
 
 create policy "public reads artworks" on storage.objects

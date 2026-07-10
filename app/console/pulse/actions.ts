@@ -64,6 +64,9 @@ export async function addLogEntry(
     return { error: "Kind must be TASK, DECISION, or FLAG." };
   }
   if (!body) return { error: "Write the entry first." };
+  if (body.length > 1000) {
+    return { error: "Entries are limited to 1000 characters." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("log_entries").insert({ kind, body });
@@ -99,6 +102,9 @@ export async function closeLogEntry(
       return {
         error: "A flag closes only by editing its body to record the resolution.",
       };
+    }
+    if (newBody.length > 1000) {
+      return { error: "Entries are limited to 1000 characters." };
     }
     const { error } = await supabase
       .from("log_entries")

@@ -10,7 +10,7 @@ import { Tag, workStatusTone } from "@/components/ui/Tag";
 import { requireOwner } from "@/lib/auth";
 import { verifyUrl } from "@/lib/brand.config";
 import type { Work } from "@/lib/db/types";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { qrDataUrl } from "@/lib/qr";
 import { artworkUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
@@ -78,13 +78,27 @@ export default async function WorkDetailPage({
     );
   }
 
+  const cutoff7 = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const [qr, hitsTotalRes, hits7Res] = await Promise.all([
+    qrDataUrl(verifyUrl(work.id), 256),
+    supabase
+      .from("verify_hits")
+      .select("id", { count: "exact", head: true })
+      .eq("work_id", work.id),
+    supabase
+      .from("verify_hits")
+      .select("id", { count: "exact", head: true })
+      .eq("work_id", work.id)
+      .gte("ts", cutoff7),
+  ]);
+
   const certData: CertificateData = {
     id: work.id,
     payload: work.payload,
     statement: work.payload.statement,
     dimensionsIn: work.payload.dimensions_in,
     imageUrl: artworkUrl(work.image_path),
-    qrDataUrl: await qrDataUrl(verifyUrl(work.id), 256),
+    qrDataUrl: qr,
   };
 
   return (
@@ -142,6 +156,12 @@ export default async function WorkDetailPage({
                 ["Issued", formatDate(work.issued_at)],
                 ["Registered", formatDate(work.registered_at)],
                 ["Public", work.is_public ? "Yes" : "No"],
+                [
+                  "Checks",
+                  work.is_public
+                    ? `${formatNumber(hits7Res.count ?? 0)} last 7 days · ${formatNumber(hitsTotalRes.count ?? 0)} total`
+                    : "—",
+                ],
                 ["Verify URL", work.is_public ? verifyUrl(work.id) : "— (not registered)"],
               ] as const
             ).map(([label, value]) => (

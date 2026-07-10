@@ -9,18 +9,34 @@ import { AddLogForm, LogRow } from "./LogSection";
 
 export const metadata: Metadata = { title: "Pulse" };
 
+/** "+4", "−2", or "±0" against the prior 90-day window. */
+function formatDelta(diff: number, prefix = ""): string {
+  if (diff === 0) return "±0";
+  const magnitude = `${prefix}${formatNumber(Math.abs(diff))}`;
+  return diff > 0 ? `+${magnitude}` : `−${magnitude}`;
+}
+
 export default async function PulsePage() {
   await requireOwner();
   const supabase = await createClient();
   const cutoff90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  const cutoff180 = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
   const cutoff90Date = cutoff90.slice(0, 10);
+  const cutoff180Date = cutoff180.slice(0, 10);
 
+  // Current 90-day window plus the window before it: every gate shows
+  // momentum, not just a level.
   const [
     issuedRes,
     registeredRes,
     payingRes,
     hitsRes,
     floorRes,
+    prevIssuedRes,
+    prevRegisteredRes,
+    prevPayingRes,
+    prevHitsRes,
+    prevFloorRes,
     settingsRes,
     logRes,
   ] = await Promise.all([
@@ -47,6 +63,34 @@ export default async function PulsePage() {
       .eq("status", "COLLECTED")
       .eq("kind", "FLOOR")
       .gte("collected_at", cutoff90Date),
+    supabase
+      .from("works")
+      .select("id", { count: "exact", head: true })
+      .gte("issued_at", cutoff180)
+      .lt("issued_at", cutoff90),
+    supabase
+      .from("works")
+      .select("id", { count: "exact", head: true })
+      .gte("registered_at", cutoff180)
+      .lt("registered_at", cutoff90),
+    supabase
+      .from("payments")
+      .select("artist_id")
+      .eq("status", "COLLECTED")
+      .gte("collected_at", cutoff180Date)
+      .lt("collected_at", cutoff90Date),
+    supabase
+      .from("verify_hits")
+      .select("id", { count: "exact", head: true })
+      .gte("ts", cutoff180)
+      .lt("ts", cutoff90),
+    supabase
+      .from("payments")
+      .select("amount_cents")
+      .eq("status", "COLLECTED")
+      .eq("kind", "FLOOR")
+      .gte("collected_at", cutoff180Date)
+      .lt("collected_at", cutoff90Date),
     supabase.from("settings").select("value").eq("key", "gates").maybeSingle(),
     supabase
       .from("log_entries")
@@ -54,35 +98,54 @@ export default async function PulsePage() {
       .order("created_at", { ascending: false }),
   ]);
 
-  const payingArtists = new Set(
-    ((payingRes.data ?? []) as Array<{ artist_id: string | null }>)
-      .map((p) => p.artist_id)
-      .filter(Boolean),
-  ).size;
-  const floorCents = (
-    (floorRes.data ?? []) as Array<{ amount_cents: number }>
-  ).reduce((total, p) => total + p.amount_cents, 0);
+  const distinctArtists = (rows: unknown): number =>
+    new Set(
+      ((rows ?? []) as Array<{ artist_id: string | null }>)
+        .map((p) => p.artist_id)
+        .filter(Boolean),
+    ).size;
+  const sumCents = (rows: unknown): number =>
+    ((rows ?? []) as Array<{ amount_cents: number }>).reduce(
+      (total, p) => total + p.amount_cents,
+      0,
+    );
 
-  const currents: Record<string, { value: number; display: string }> = {
+  const payingArtists = distinctArtists(payingRes.data);
+  const floorCents = sumCents(floorRes.data);
+
+  const currents: Record<
+    string,
+    { value: number; display: string; delta: string }
+  > = {
     works_issued_90d: {
       value: issuedRes.count ?? 0,
       display: formatNumber(issuedRes.count ?? 0),
+      delta: formatDelta((issuedRes.count ?? 0) - (prevIssuedRes.count ?? 0)),
     },
     works_registered_90d: {
       value: registeredRes.count ?? 0,
       display: formatNumber(registeredRes.count ?? 0),
+      delta: formatDelta(
+        (registeredRes.count ?? 0) - (prevRegisteredRes.count ?? 0),
+      ),
     },
     paying_artists: {
       value: payingArtists,
       display: formatNumber(payingArtists),
+      delta: formatDelta(payingArtists - distinctArtists(prevPayingRes.data)),
     },
     verify_hits_90d: {
       value: hitsRes.count ?? 0,
       display: formatNumber(hitsRes.count ?? 0),
+      delta: formatDelta((hitsRes.count ?? 0) - (prevHitsRes.count ?? 0)),
     },
     collected_floor_90d: {
       value: floorCents / 100,
       display: formatMoney(floorCents),
+      delta: formatDelta(
+        Math.round((floorCents - sumCents(prevFloorRes.data)) / 100),
+        "$",
+      ),
     },
   };
 
@@ -134,6 +197,7 @@ export default async function PulsePage() {
                 const current = currents[metric.key] ?? {
                   value: 0,
                   display: "0",
+                  delta: "±0",
                 };
                 const target = targets[metric.key] ?? {
                   scale_gate: null,
@@ -147,6 +211,7 @@ export default async function PulsePage() {
                     label={metric.label}
                     current={current.value}
                     currentDisplay={current.display}
+                    delta={current.delta}
                     target={target}
                     status={gateStatus(current.value, target)}
                   />

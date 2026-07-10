@@ -29,6 +29,7 @@ export function VerifyBox() {
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
+          autoFocus
           className="min-w-0 flex-1 rounded-sm rounded-r-none border border-r-0 border-ink bg-white px-4 py-3 font-mono text-14 tracking-wide text-ink placeholder:text-graphite/50 focus:outline-none"
         />
         <button

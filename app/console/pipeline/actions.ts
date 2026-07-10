@@ -13,9 +13,13 @@ export interface ActionState {
 function cleanHandle(raw: FormDataEntryValue | null): string | null {
   const value = String(raw ?? "")
     .trim()
-    .replace(/^@/, "");
+    .replace(/^@/, "")
+    .slice(0, 80);
   return value || null;
 }
+
+const MAX_NAME = 120;
+const MAX_NOTE = 2000;
 
 export async function createArtist(
   _prev: ActionState,
@@ -24,6 +28,9 @@ export async function createArtist(
   await requireOwner();
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Name is required." };
+  if (name.length > MAX_NAME) {
+    return { error: `Names are limited to ${MAX_NAME} characters.` };
+  }
   const stage = String(formData.get("stage") ?? "LEAD");
   const channel = String(formData.get("channel") ?? "");
   if (!(ARTIST_STAGES as readonly string[]).includes(stage)) {
@@ -59,6 +66,9 @@ export async function updateArtist(
   const id = String(formData.get("artist_id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Name is required." };
+  if (name.length > MAX_NAME) {
+    return { error: `Names are limited to ${MAX_NAME} characters.` };
+  }
   const stage = String(formData.get("stage") ?? "LEAD");
   const channel = String(formData.get("channel") ?? "");
   if (!(ARTIST_STAGES as readonly string[]).includes(stage)) {
@@ -67,8 +77,9 @@ export async function updateArtist(
 
   const links = String(formData.get("other_links") ?? "")
     .split(/\n+/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .map((l) => l.trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 20);
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -98,6 +109,9 @@ export async function addNote(
   const artistId = String(formData.get("artist_id") ?? "");
   const body = String(formData.get("body") ?? "").trim();
   if (!body) return { error: "Write the note first." };
+  if (body.length > MAX_NOTE) {
+    return { error: `Notes are limited to ${MAX_NOTE} characters.` };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase
